@@ -1,0 +1,138 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+## Project Overview
+
+**TopSheet** is an Electron desktop application that transforms chat transcripts (from Claude, ChatGPT, or any AI conversation) into structured intelligence. It uses Claude API to digest conversations and extract insights, track patterns across multiple chats, and identify business opportunities.
+
+**Stack**: Electron 28 + React 18 + TypeScript 5 + Vite 5 + Tailwind CSS + SQLite
+
+## Development Commands
+
+```bash
+# Development
+npm run dev                    # Start Vite dev server only
+npm run electron:dev           # Start Electron + Vite with hot reload
+
+# Build
+npm run build                  # Build React app (tsc + vite)
+npm run electron:build         # Full build + package Electron app
+
+# Distribution
+npm run build:mac              # Package for macOS (.dmg)
+npm run build:win              # Package for Windows (.exe)
+npm run build:linux            # Package for Linux (.AppImage)
+
+# Preview
+npm run preview                # Preview production build
+```
+
+## Architecture
+
+### Electron Process Model
+
+```
+┌─────────────────────────────────────────────────────────────────┐
+│                      Main Process (Node.js)                      │
+│  electron/main.ts           - App lifecycle, window management  │
+│  electron/preload.ts        - IPC bridge (contextBridge)        │
+│  electron/ipc/              - IPC handlers                      │
+└───────────────────────┬─────────────────────────────────────────┘
+                        │ IPC (contextBridge)
+┌───────────────────────▼─────────────────────────────────────────┐
+│                    Renderer Process (React)                      │
+│  src/App.tsx                - Root component                    │
+│  src/components/            - UI components                     │
+│  src/styles/                - Tailwind CSS                      │
+└─────────────────────────────────────────────────────────────────┘
+```
+
+### Source Structure
+
+| Directory | Purpose |
+|-----------|---------|
+| `electron/` | Electron main process |
+| `electron/ipc/` | IPC handlers (file operations, Claude API) |
+| `src/` | React renderer process |
+| `src/components/` | UI components (UploadZone, etc.) |
+| `prompts/` | AI prompts for transcript digestion |
+| `analyze/` | Example processed transcript outputs |
+
+### Data Flow
+
+```
+User drops transcript file → IPC to main process → File read
+                                                       ↓
+UI displays topsheet ← IPC returns data ← Claude API processes
+                                                       ↓
+                                            Save to SQLite/JSON
+```
+
+### Key Features
+
+1. **Digest**: Upload .txt/.md transcripts, send to Claude API with digest prompt
+2. **Analyze**: Track patterns and concepts across multiple conversations
+3. **Synthesize**: Identify business opportunities from cross-chat analysis
+4. **Visualize**: Timeline, knowledge graphs, concept clouds
+
+## Environment Variables
+
+```bash
+# Claude API key (required for processing)
+ANTHROPIC_API_KEY=your_claude_api_key
+```
+
+API key stored securely via `electron-store` after user configuration in Settings.
+
+## Key Dependencies
+
+### Main Process
+- **electron**: Desktop framework
+- **better-sqlite3**: Local database
+- **@anthropic-ai/sdk**: Claude API integration
+- **electron-store**: Encrypted settings storage
+
+### Renderer Process
+- **react** / **react-dom**: UI framework
+- **react-router-dom**: Routing
+- **zustand**: State management
+- **framer-motion**: Animations
+- **lucide-react**: Icons
+- **recharts**: Charts
+- **react-flow-renderer**: Knowledge graphs
+- **date-fns**: Date utilities
+
+## Digest Prompt
+
+The core AI prompt is at `prompts/digest-prompt.md`. It instructs Claude to:
+- Extract executive summary, topics, ideas, technical wins
+- Identify business opportunities and career insights
+- Generate suggested chat titles
+- Tag with keywords for future search
+- Write directly to the user (Jason) in first person
+
+## Build Output
+
+- Built React app: `dist/`
+- Electron compiled: `dist-electron/`
+- Packaged apps: `release/` (contains mac/win/linux builds)
+
+## Platform Targets
+
+| Platform | Formats |
+|----------|---------|
+| **macOS** | .dmg, .zip |
+| **Windows** | .exe (NSIS), portable |
+| **Linux** | .AppImage, .deb |
+
+## CLI Tools
+
+Standalone bash script available for transcript processing without the GUI:
+
+```bash
+# Process transcript via CLI
+./digest-transcript.sh input.md output-topsheet.md
+```
+
+Requires Claude API key set in environment.
