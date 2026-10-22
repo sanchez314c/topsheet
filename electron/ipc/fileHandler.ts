@@ -2,6 +2,11 @@ import { ipcMain, dialog, BrowserWindow } from 'electron'
 import fs from 'fs/promises'
 import path from 'path'
 
+// Paths the user explicitly picked via file:select this session. file:read
+// serves ONLY these — otherwise the IPC is an arbitrary-file-read primitive
+// for a compromised renderer (e.g. /etc/passwd).
+const userSelectedFiles = new Set<string>()
+
 export function setupFileHandlers() {
   // File selection dialog
   ipcMain.handle('file:select', async () => {
@@ -17,6 +22,7 @@ export function setupFileHandlers() {
       return null
     }
 
+    userSelectedFiles.add(path.resolve(result.filePaths[0]))
     return result.filePaths[0]
   })
 
@@ -37,10 +43,11 @@ export function setupFileHandlers() {
         throw new Error('Invalid file path')
       }
       const resolvedPath = path.resolve(filePath)
-      // Normalize trailing separators before comparison (handles both / and \)
-      const normalizedInput = filePath.replace(/[/\\]+$/, '')
-      if (resolvedPath !== normalizedInput) {
-        throw new Error('Invalid file path')
+      // Authorization boundary: only paths returned by file:select in this
+      // session may be read. Everything else (renderer-supplied absolute
+      // paths like /etc/passwd) is rejected.
+      if (!userSelectedFiles.has(resolvedPath)) {
+        throw new Error('File not selected via dialog')
       }
       const content = await fs.readFile(resolvedPath, 'utf-8')
       return content
