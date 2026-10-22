@@ -68,6 +68,29 @@ const createWindow = () => {
     mainWindow.loadFile(path.join(__dirname, '../dist/index.html'))
   }
 
+  // security: block renderer-initiated window.open - a compromised renderer must
+  // not be able to spawn new Electron windows. Safe http(s) links open in the
+  // user's default browser; everything else is denied outright.
+  mainWindow.webContents.setWindowOpenHandler(({ url }) => {
+    try {
+      const parsed = new URL(url)
+      if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+        shell.openExternal(url)
+      }
+    } catch {
+      // malformed URL - deny
+    }
+    return { action: 'deny' }
+  })
+
+  // security: deny in-window navigation away from the app origin
+  mainWindow.webContents.on('will-navigate', (event, url) => {
+    const devServer = process.env.VITE_DEV_SERVER_URL
+    if (devServer && url.startsWith(devServer)) return
+    if (url.startsWith('file://')) return
+    event.preventDefault()
+  })
+
   // Show when ready to prevent white flash
   // 300ms delay on Linux for transparent visual initialization
   mainWindow.once('ready-to-show', () => {
