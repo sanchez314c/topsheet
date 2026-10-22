@@ -68,6 +68,31 @@ const createWindow = () => {
     mainWindow.loadFile(path.join(__dirname, '../dist/index.html'))
   }
 
+  // Security: never spawn app-privileged child windows from renderer content.
+  // A window.open child would inherit this window's preload bridge
+  // (sandbox:false), exposing the full IPC surface. Delegate http/https/
+  // mailto links to the OS browser instead; deny everything else.
+  mainWindow.webContents.setWindowOpenHandler(({ url }) => {
+    try {
+      const parsed = new URL(url)
+      if (['http:', 'https:', 'mailto:'].includes(parsed.protocol)) {
+        shell.openExternal(url)
+      }
+    } catch {
+      // malformed URL — ignore
+    }
+    return { action: 'deny' }
+  })
+
+  // Security: block in-app navigation away from the app's own content.
+  mainWindow.webContents.on('will-navigate', (event, url) => {
+    try {
+      if (new URL(url).protocol !== 'file:') event.preventDefault()
+    } catch {
+      event.preventDefault()
+    }
+  })
+
   // Show when ready to prevent white flash
   // 300ms delay on Linux for transparent visual initialization
   mainWindow.once('ready-to-show', () => {
