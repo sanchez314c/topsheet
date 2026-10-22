@@ -3,6 +3,10 @@ import fs from 'fs/promises'
 import path from 'path'
 
 export function setupFileHandlers() {
+  // security: renderer may only read files the user picked via file:select in
+  // this session. Absolute paths from anywhere else are rejected outright.
+  const allowedPaths = new Set<string>()
+
   // File selection dialog
   ipcMain.handle('file:select', async () => {
     const result = await dialog.showOpenDialog({
@@ -17,6 +21,7 @@ export function setupFileHandlers() {
       return null
     }
 
+    allowedPaths.add(path.resolve(result.filePaths[0]))
     return result.filePaths[0]
   })
 
@@ -37,6 +42,10 @@ export function setupFileHandlers() {
         throw new Error('Invalid file path')
       }
       const resolvedPath = path.resolve(filePath)
+      // security: reject any path the user did not select via the dialog
+      if (!allowedPaths.has(resolvedPath)) {
+        throw new Error('Invalid file path')
+      }
       // Normalize trailing separators before comparison (handles both / and \)
       const normalizedInput = filePath.replace(/[/\\]+$/, '')
       if (resolvedPath !== normalizedInput) {
