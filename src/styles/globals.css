@@ -149,7 +149,8 @@ html, body {
 }
 
 body {
-    padding: 16px;                    /* THE FLOAT GAP — non-negotiable */
+    padding: 40px;                    /* THE FLOAT GAP — must exceed the shadow extent
+                                         (38px) or the window edge clips it square */
     height: 100vh;
     box-sizing: border-box;
     overflow: hidden;
@@ -157,6 +158,35 @@ body {
     color: var(--text-primary);
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
+}
+
+/* ── Rounded drop shadow (list-forge canonical pattern) ──
+   Shadow lives on a body::before pseudo — NOT on .app-container.
+   box-shadow/filter:drop-shadow on the panel clips rectangular at body edge.
+   See ~/.claude/projects/-home-user/memory/reference_linux_electron_rounded_shadow.md
+*/
+body::before {
+    content: '';
+    position: fixed;
+    inset: 40px;                      /* matches body padding exactly */
+    border-radius: var(--radius-xl);  /* = the panel corner, so the halo hugs it */
+    box-shadow:
+        0 1px 3px rgba(0, 0, 0, 0.30),
+        0 6px 14px -2px rgba(0, 0, 0, 0.32),
+        0 14px 30px -6px rgba(0, 0, 0, 0.38);
+    pointer-events: none;
+    z-index: -1;
+}
+
+/* Compositor chrome (Hyprland — see src/shared/windowChrome.ts): the window IS the
+   panel. The compositor rounds the corners and draws the shadow outside the window,
+   so the resize grab sits on the visible edge. A transparent CSS margin would push
+   the grab zone 40px outside. */
+html.compositor-chrome body {
+    padding: 0;
+}
+html.compositor-chrome body::before {
+    display: none;
 }
 
 #root {
@@ -947,6 +977,21 @@ input[type="range"]:focus {
     animation: slideInRight 0.3s ease-out;
 }
 
+@keyframes slideUp {
+    from {
+        opacity: 0;
+        transform: translateY(24px) scale(0.98);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+    }
+}
+
+.animate-slide-up {
+    animation: slideUp 0.25s ease-out;
+}
+
 /* ══════════════════════════════════════════════════════════════
    PROSE / MARKDOWN OVERRIDES
    ══════════════════════════════════════════════════════════════ */
@@ -1050,6 +1095,48 @@ input[type="range"]:focus {
 
 .collapsible-header:hover {
     color: var(--accent-blue);
+}
+
+/* ══════════════════════════════════════════════════════════════
+   HISTORY ITEM HOVER
+   ══════════════════════════════════════════════════════════════ */
+
+.history-item {
+    margin-bottom: 8px;
+    cursor: pointer;
+    transition: all var(--transition-fast);
+}
+
+.history-item:hover {
+    border-color: var(--border-light);
+    background: var(--glass-bg-medium);
+}
+
+.history-delete-btn {
+    padding: 4px;
+    background: transparent;
+    border: none;
+    cursor: pointer;
+    color: var(--text-muted);
+    border-radius: var(--radius-sm);
+    transition: all var(--transition-fast);
+}
+
+.history-delete-btn:hover {
+    color: var(--error);
+    background: rgba(239, 68, 68, 0.1);
+}
+
+/* ══════════════════════════════════════════════════════════════
+   MODAL ANIMATION CLASSES
+   ══════════════════════════════════════════════════════════════ */
+
+.modal-dialog.animated {
+    animation: slideUp 0.25s ease-out;
+}
+
+.about-modal.animated {
+    animation: slideUp 0.25s ease-out;
 }
 
 /* ══════════════════════════════════════════════════════════════

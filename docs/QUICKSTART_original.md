@@ -4,7 +4,7 @@
 
 ```bash
 # 1. Navigate to project
-cd /Volumes/apfsRAID/Development/Testing/transcript-topsheet
+cd /Volumes/apfsRAID/Development/Testing/topsheet
 
 # 2. Install dependencies (first time only)
 npm install

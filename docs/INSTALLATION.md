@@ -26,8 +26,8 @@ npm --version
 
 **1. Clone the repository**
 ```bash
-git clone https://github.com/sanchez314c/transcript-topsheet.git
-cd transcript-topsheet
+git clone https://github.com/sanchez314c/topsheet.git
+cd topsheet
 ```
 
 **2. Install dependencies**
@@ -89,7 +89,7 @@ npm run electron:dev
 
 ## Install from Binary
 
-Pre-built releases are available on the [GitHub Releases](https://github.com/sanchez314c/transcript-topsheet/releases) page.
+Pre-built releases are available on the [GitHub Releases](https://github.com/sanchez314c/topsheet/releases) page.
 
 | Platform | Format | Notes |
 |----------|--------|-------|

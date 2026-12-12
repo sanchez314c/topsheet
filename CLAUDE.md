@@ -6,7 +6,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 **TopSheet** is an Electron desktop application that transforms chat transcripts (from Claude, ChatGPT, or any AI conversation) into structured intelligence. It uses Claude API to digest conversations and extract insights, track patterns across multiple chats, and identify business opportunities.
 
-**Stack**: Electron 28 + React 18 + TypeScript 5 + Vite 5 + Tailwind CSS + File-based JSON storage
+**Stack**: Electron 28 + React 18 + TypeScript 5 + Vite 5 + Tailwind CSS + File-based JSON storage. LLM layer follows the Universal API Provider Stack (17 providers including Claude Max OAuth).
 
 ## Development Commands
 
@@ -53,20 +53,26 @@ npm run preview                # Preview production build
 | Directory | Purpose |
 |-----------|---------|
 | `electron/` | Electron main process |
-| `electron/ipc/` | IPC handlers (file operations, Claude API) |
+| `electron/ipc/` | IPC handlers (file operations, Claude API, settings) |
+| `electron/ipc/providers/` | LLM provider abstraction layer (8 providers) |
 | `src/` | React renderer process |
-| `src/components/` | UI components (UploadZone, etc.) |
+| `src/components/settings/` | Settings modal component |
+| `src/styles/` | Tailwind + Neo-Noir Glass design tokens |
 | `prompts/` | AI prompts for transcript digestion |
-| `analyze/` | Example processed transcript outputs |
+| `scripts/` | CLI helpers (`digest-transcript.sh`, `BUILD.sh`) |
+| `tests/` | Vitest suites (6 files, 85 tests) |
+| `analyze/` | Example processed transcript outputs (data, not code) |
 
 ### Data Flow
 
 ```
-User drops transcript file → IPC to main process → File read
-                                                       ↓
-UI displays topsheet ← IPC returns data ← Claude API processes
-                                                       ↓
-                                            Save to JSON (~/.config/topsheet/)
+User picks transcript via file dialog → IPC `file:open` → main reads file
+                                                              ↓
+                                            IPC `claude:process` → llmService → provider API
+                                                              ↓
+UI displays topsheet ← IPC returns TranscriptResult ← Response parsed
+                                                              ↓
+                                            Appended to ~/.config/topsheet/history/*.json
 ```
 
 ### Key Features
@@ -89,7 +95,7 @@ API key stored in `~/.config/topsheet/settings.json` after user configuration in
 
 ### Runtime (dependencies)
 - **electron-squirrel-startup**: Squirrel installer hook
-- **@anthropic-ai/sdk**: Claude API integration (8 LLM providers)
+- (LLM calls use `fetch` directly per Universal Provider Stack — no per-provider SDK)
 - **@tailwindcss/typography**: Prose styling for rendered markdown
 - **react** / **react-dom**: UI framework
 - **react-markdown**: Render AI-generated markdown responses
@@ -102,10 +108,9 @@ API key stored in `~/.config/topsheet/settings.json` after user configuration in
 - **typescript**: Static typing
 - **tailwindcss** + **autoprefixer** + **postcss**: CSS pipeline
 - **electron-builder**: Packaging and distribution
-- **concurrently** + **wait-on**: Dev server orchestration
-- **@types/better-sqlite3**: Type stubs only — no SQLite database used at runtime
+- **vitest** + **@vitest/coverage-v8**: Node-environment test runner (6 suites, 85 tests)
 
-> Note: `better-sqlite3` is listed only as a type stub (`@types/better-sqlite3`). No SQLite database exists in this project. Storage is file-based JSON at `~/.config/topsheet/`.
+> Storage: file-based JSON at `~/.config/topsheet/` (settings + history). No SQLite database.
 
 ## Digest Prompt
 
@@ -136,7 +141,7 @@ Standalone bash script available for transcript processing without the GUI:
 
 ```bash
 # Process transcript via CLI
-./digest-transcript.sh input.md output-topsheet.md
+./scripts/digest-transcript.sh input.md output-topsheet.md
 ```
 
-Requires Claude API key set in environment.
+Requires Claude API key set in environment (`ANTHROPIC_API_KEY`).

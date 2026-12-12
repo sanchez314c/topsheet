@@ -16,7 +16,7 @@ npm --version   # Should show v10.x or higher
 
 ### 2. Initialize the Project
 ```bash
-cd /Volumes/apfsRAID/Development/Testing/transcript-topsheet
+cd /Volumes/apfsRAID/Development/Testing/topsheet
 
 # Create TopSheet directory
 mkdir -p topsheet

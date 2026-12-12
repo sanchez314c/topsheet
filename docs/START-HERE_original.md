@@ -37,7 +37,7 @@ Jason, TopSheet is **ready to build and run**. Here's what I created:
 
 ```bash
 # 1. Navigate to project
-cd /Volumes/apfsRAID/Development/Testing/transcript-topsheet
+cd /Volumes/apfsRAID/Development/Testing/topsheet
 
 # 2. Install dependencies (one time only)
 npm install
@@ -199,7 +199,7 @@ echo $ANTHROPIC_API_KEY  # Should show your key
 ## 🚀 Ready?
 
 ```bash
-cd /Volumes/apfsRAID/Development/Testing/transcript-topsheet
+cd /Volumes/apfsRAID/Development/Testing/topsheet
 npm install
 npm run dev
 ```

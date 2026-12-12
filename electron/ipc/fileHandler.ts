@@ -8,7 +8,10 @@ export function setupFileHandlers() {
     const result = await dialog.showOpenDialog({
       properties: ['openFile'],
       filters: [
-        { name: 'Text Files', extensions: ['txt', 'md'] },
+        { name: 'Text & Markdown', extensions: ['txt', 'md'] },
+        { name: 'JSON & JSONL', extensions: ['json', 'jsonl'] },
+        { name: 'Data Files', extensions: ['csv', 'xml', 'yaml', 'yml'] },
+        { name: 'Web & Logs', extensions: ['html', 'htm', 'log'] },
         { name: 'All Files', extensions: ['*'] }
       ]
     })
@@ -72,7 +75,7 @@ export function setupFileHandlers() {
       return result.filePath
     } catch (error) {
       console.error('Error saving file:', error)
-      throw new Error(`Failed to save file: ${(error as Error).message}`)
+      throw new Error('Failed to save file')
     }
   })
 
@@ -160,7 +163,7 @@ export function setupFileHandlers() {
       return result.filePath
     } catch (error) {
       console.error('Error exporting PDF:', error)
-      throw new Error(`Failed to export PDF: ${(error as Error).message}`)
+      throw new Error('Failed to export PDF')
     } finally {
       // Always destroy the window — prevents memory leak regardless of success/failure
       if (!pdfWindow.isDestroyed()) {

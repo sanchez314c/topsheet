@@ -2,7 +2,7 @@
 
 **Audit Date:** 2026-02-13
 **Auditor:** Master Control (Claude Code)
-**Framework Location:** `/home/user/Desktop/Projects/00_github-01-AUDIT/transcript-topsheet`
+**Framework Location:** `/home/user/Desktop/Projects/00_github-01-AUDIT/topsheet`
 **Total Source Files Analyzed:** 52 (excluding build artifacts, binaries, locale paks)
 **Total Lines of Source Code:** ~4,800 (TypeScript/TSX/CSS/Shell/Config — excluding generated/vendored)
 **Version:** 1.0.0
@@ -544,7 +544,7 @@ const results = await Promise.allSettled(
 #### L-03: macOS-Specific Paths in Documentation
 **Files:** `docs/SETUP.md:19`, `docs/QUICKSTART.md:7`, `docs/START-HERE.md:40`
 **Impact:** Confusing for non-macOS users
-**Description:** Hardcoded path `/Volumes/apfsRAID/Development/Testing/transcript-topsheet` appears in multiple docs.
+**Description:** Hardcoded path `/Volumes/apfsRAID/Development/Testing/topsheet` appears in multiple docs.
 
 #### L-04: Duplicate .gitignore Entries
 **File:** `.gitignore:3,45`
@@ -577,7 +577,7 @@ const results = await Promise.allSettled(
 
 #### L-11: Homepage URL in package.json May Be Wrong
 **File:** `package.json:8`
-**Description:** `https://github.com/sanchez314c/transcript-topsheet/topsheet` has a `/topsheet` suffix that's likely incorrect.
+**Description:** `https://github.com/sanchez314c/topsheet/topsheet` has a `/topsheet` suffix that's likely incorrect.
 
 #### L-12: `better-sqlite3` Listed as Dependency but Never Used
 **File:** `package.json`

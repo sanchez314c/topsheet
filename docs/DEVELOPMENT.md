@@ -41,7 +41,7 @@ The dev server runs on port **54254** (configured in `vite.config.ts`). Hot relo
 ## Project Layout
 
 ```
-transcript-topsheet/
+topsheet/
 ├── electron/                        # Electron main process (Node.js)
 │   ├── main.ts                      # App lifecycle, window creation, IPC registration
 │   ├── preload.ts                   # contextBridge — exposes electronAPI to renderer

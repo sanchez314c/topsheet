@@ -6,6 +6,8 @@ import {
   Columns, Trash2, RotateCcw, Info
 } from 'lucide-react'
 import { Settings } from './components/settings/Settings'
+import { AIModal } from './components/ai/AIModal'
+import { AIModalButton } from './components/ai/AIModalButton'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 
@@ -95,6 +97,7 @@ function App() {
   const [historyOpen, setHistoryOpen] = useState(false)
   const [history, setHistory] = useState<HistoryItem[]>([])
   const [aboutOpen, setAboutOpen] = useState(false)
+  const [aiModalOpen, setAiModalOpen] = useState(false)
 
   // Load settings
   useEffect(() => {
@@ -237,8 +240,8 @@ function App() {
           <div className="title-bar-icon">
             <img src="/icon-titlebar.png" alt="" draggable={false} style={{ height: '18px', width: 'auto', objectFit: 'contain' }} />
           </div>
-          <h1 className="title-bar-name">TopSheet</h1>
-          <span className="title-bar-subtitle">Chat Intelligence Platform</span>
+          <h1 className="title-bar-name">Top Sheet</h1>
+          <span className="title-bar-subtitle">Universal Insights Extractor</span>
         </div>
         <div className="title-bar-right">
           {/* History Button */}
@@ -271,7 +274,7 @@ function App() {
             )}
           </button>
 
-          {/* FLAT action icons — About (ⓘ) and Settings (⚙), gap: 2px, margin-right: 10px */}
+          {/* FLAT action icons — About (ⓘ), AI Providers (🧠), Settings (⚙), gap: 2px, margin-right: 10px */}
           <div className="title-bar-actions">
             <button
               type="button"
@@ -281,6 +284,7 @@ function App() {
             >
               <Info className="w-4 h-4" />
             </button>
+            <AIModalButton onClick={() => setAiModalOpen(true)} />
             <button
               type="button"
               className="title-bar-action"
@@ -366,20 +370,7 @@ function App() {
               history.map(item => (
                 <div
                   key={item.id}
-                  className="glass-panel"
-                  style={{
-                    marginBottom: '8px',
-                    cursor: 'pointer',
-                    transition: 'all 150ms ease',
-                  }}
-                  onMouseEnter={(e) => {
-                    (e.currentTarget as HTMLElement).style.borderColor = 'var(--border-light)'
-                    ;(e.currentTarget as HTMLElement).style.background = 'var(--glass-bg-medium)'
-                  }}
-                  onMouseLeave={(e) => {
-                    (e.currentTarget as HTMLElement).style.borderColor = 'var(--glass-border)'
-                    ;(e.currentTarget as HTMLElement).style.background = 'var(--glass-bg)'
-                  }}
+                  className="glass-panel history-item"
                 >
                   <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between' }}>
                     <div onClick={() => loadFromHistory(item)} style={{ flex: 1 }}>
@@ -405,23 +396,7 @@ function App() {
                     <button
                       type="button"
                       onClick={(e) => { e.stopPropagation(); deleteFromHistory(item.id) }}
-                      style={{
-                        padding: '4px',
-                        background: 'transparent',
-                        border: 'none',
-                        cursor: 'pointer',
-                        color: 'var(--text-muted)',
-                        borderRadius: 'var(--radius-sm)',
-                        transition: 'all 150ms ease',
-                      }}
-                      onMouseEnter={(e) => {
-                        (e.currentTarget as HTMLElement).style.color = 'var(--error)'
-                        ;(e.currentTarget as HTMLElement).style.background = 'rgba(239, 68, 68, 0.1)'
-                      }}
-                      onMouseLeave={(e) => {
-                        (e.currentTarget as HTMLElement).style.color = 'var(--text-muted)'
-                        ;(e.currentTarget as HTMLElement).style.background = 'transparent'
-                      }}
+                      className="history-delete-btn"
                       title="Delete"
                     >
                       <Trash2 className="w-4 h-4" />
@@ -618,7 +593,7 @@ function App() {
                     color: 'var(--accent-blue)',
                     fontSize: 'var(--font-size-md)',
                   }}>
-                    Original Transcript
+                    Original Document
                   </h3>
                   <pre
                     style={{
@@ -643,7 +618,7 @@ function App() {
                     color: 'var(--accent-purple)',
                     fontSize: 'var(--font-size-md)',
                   }}>
-                    TopSheet
+                    Analysis
                   </h3>
                 )}
 
@@ -688,7 +663,7 @@ function App() {
                 WebkitBackgroundClip: 'text',
                 WebkitTextFillColor: 'transparent',
               }}>
-                Transform Conversations into Intelligence
+                Extract Intelligence from Anything
               </h2>
               <p style={{
                 fontSize: 'var(--font-size-xl)',
@@ -696,8 +671,8 @@ function App() {
                 margin: '0 auto',
                 color: 'var(--text-secondary)',
               }}>
-                Analyze chat transcripts, track patterns across conversations,
-                and discover actionable business opportunities.
+                Drop in any document, transcript, log, or data file.
+                AI extracts the insights, patterns, and next steps buried inside.
               </p>
             </div>
 
@@ -728,7 +703,7 @@ function App() {
                   marginBottom: '8px',
                   color: 'var(--text-heading)',
                 }}>
-                  Upload & Process
+                  Import Anything
                 </h3>
                 <p style={{
                   fontSize: 'var(--font-size-sm)',
@@ -736,7 +711,7 @@ function App() {
                   margin: 0,
                   lineHeight: 1.6,
                 }}>
-                  Drag and drop chat transcripts. AI automatically extracts insights, topics, and opportunities.
+                  .txt, .md, .json, .jsonl, .csv, .html, .xml, .yaml, .yml, .log — drop any text-based file and let AI do the rest.
                 </p>
               </div>
 
@@ -760,7 +735,7 @@ function App() {
                   marginBottom: '8px',
                   color: 'var(--text-heading)',
                 }}>
-                  Track Patterns
+                  Spot Patterns
                 </h3>
                 <p style={{
                   fontSize: 'var(--font-size-sm)',
@@ -768,7 +743,7 @@ function App() {
                   margin: 0,
                   lineHeight: 1.6,
                 }}>
-                  Watch concepts evolve across conversations. Visualize timelines and knowledge graphs.
+                  Surface recurring themes, trends, and connections across your documents. Build a knowledge timeline.
                 </p>
               </div>
 
@@ -792,7 +767,7 @@ function App() {
                   marginBottom: '8px',
                   color: 'var(--text-heading)',
                 }}>
-                  Find Opportunities
+                  Extract Action Items
                 </h3>
                 <p style={{
                   fontSize: 'var(--font-size-sm)',
@@ -800,7 +775,7 @@ function App() {
                   margin: 0,
                   lineHeight: 1.6,
                 }}>
-                  AI identifies business ideas, technical wins, and actionable next steps from your chats.
+                  AI pulls out key decisions, business opportunities, technical wins, and concrete next steps.
                 </p>
               </div>
             </div>
@@ -826,7 +801,7 @@ function App() {
                 ) : (
                   <>
                     <Upload className="w-5 h-5" />
-                    <span>Upload Your First Transcript</span>
+                    <span>Import a File</span>
                   </>
                 )}
               </button>
@@ -854,7 +829,7 @@ function App() {
               fontSize: 'var(--font-size-sm)',
               color: 'var(--text-muted)',
             }}>
-              Transcripts Processed
+              Documents Processed
             </div>
           </div>
           <div className="glass-card" style={{ textAlign: 'center', padding: '24px' }}>
@@ -886,7 +861,7 @@ function App() {
               fontSize: 'var(--font-size-sm)',
               color: 'var(--text-muted)',
             }}>
-              Opportunities Found
+              Insights Extracted
             </div>
           </div>
         </div>
@@ -918,6 +893,9 @@ function App() {
       {/* Settings Modal */}
       <Settings isOpen={settingsOpen} onClose={() => setSettingsOpen(false)} />
 
+      {/* AI Providers Modal (Universal API Provider Stack v2.0.0-lite) */}
+      <AIModal isOpen={aiModalOpen} onClose={() => setAiModalOpen(false)} />
+
       {/* About Modal */}
       {aboutOpen && (
         <div
@@ -926,7 +904,7 @@ function App() {
           onKeyDown={(e) => { if (e.key === 'Escape') setAboutOpen(false) }}
         >
           <div
-            className="about-modal"
+            className="about-modal animated"
             onClick={(e) => e.stopPropagation()}
           >
             <button
@@ -940,7 +918,7 @@ function App() {
             <div className="about-modal-content">
               <img
                 src="/icon-titlebar.png"
-                alt="TopSheet"
+                alt="Top Sheet"
                 draggable={false}
                 style={{
                   width: '64px',
@@ -950,14 +928,14 @@ function App() {
                   marginBottom: '8px',
                 }}
               />
-              <h2 className="about-title">TopSheet</h2>
+              <h2 className="about-title">Top Sheet</h2>
               <span className="about-version">v{version || '1.0.0'}</span>
-              <p className="about-desc">Chat transcript intelligence platform — Transform scattered conversations into actionable insights</p>
+              <p className="about-desc">Universal Insights Extractor — Drop any file, get structured intelligence back</p>
               <p className="about-license">MIT License | Jason Paul Michaels</p>
               <button
                 className="about-github-badge"
                 onClick={() => {
-                  window.electronAPI?.openExternal('https://github.com/sanchez314c/transcript-topsheet')
+                  window.electronAPI?.openExternal('https://github.com/sanchez314c/topsheet')
                 }}
               >
                 <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">

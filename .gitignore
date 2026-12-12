@@ -111,3 +111,6 @@ resources/screenshots/
 
 # Session transcripts with sensitive data
 analyze/
+
+# Pre-edit backups (window-fix convention)
+*.backup.*

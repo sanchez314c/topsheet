@@ -8,13 +8,13 @@
     "email": "user@topsheet.local",
     "url": "https://github.com/sanchez314c"
   },
-  "homepage": "https://github.com/sanchez314c/transcript-topsheet#readme",
+  "homepage": "https://github.com/sanchez314c/topsheet#readme",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/sanchez314c/transcript-topsheet.git"
+    "url": "git+https://github.com/sanchez314c/topsheet.git"
   },
   "bugs": {
-    "url": "https://github.com/sanchez314c/transcript-topsheet/issues"
+    "url": "https://github.com/sanchez314c/topsheet/issues"
   },
   "license": "MIT",
   "keywords": [
@@ -47,7 +47,6 @@
     "test:coverage": "vitest run --coverage"
   },
   "dependencies": {
-    "@anthropic-ai/sdk": "^0.12.0",
     "@tailwindcss/typography": "^0.5.19",
     "electron-squirrel-startup": "^1.0.1",
     "lucide-react": "^0.303.0",
@@ -57,26 +56,21 @@
     "remark-gfm": "^4.0.1"
   },
   "devDependencies": {
-    "@testing-library/jest-dom": "^6.9.1",
-    "@testing-library/react": "^16.3.2",
     "@types/node": "^20.10.6",
     "@types/react": "^18.2.47",
     "@types/react-dom": "^18.2.18",
     "@vitejs/plugin-react": "^4.2.1",
     "@vitest/coverage-v8": "^4.1.4",
     "autoprefixer": "^10.4.16",
-    "concurrently": "^8.2.2",
-    "electron": "28.3.3",
-    "electron-builder": "^24.9.1",
-    "jsdom": "^29.0.2",
+    "electron": "^45.7.0",
+    "electron-builder": "^26.8.1",
     "postcss": "^8.4.33",
     "tailwindcss": "^3.4.0",
     "typescript": "^5.3.3",
     "vite": "^5.0.10",
     "vite-plugin-electron": "^0.28.1",
     "vite-plugin-electron-renderer": "^0.14.5",
-    "vitest": "^4.1.4",
-    "wait-on": "^7.2.0"
+    "vitest": "^4.1.4"
   },
   "build": {
     "appId": "com.topsheet.app",

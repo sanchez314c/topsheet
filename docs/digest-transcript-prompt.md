@@ -253,7 +253,7 @@ List all major topics discussed in conversation order:
 
 1. **Create the topsheet**:
    - Output file: `[original-name]-topsheet.md`
-   - Example: `chat-transcript.txt` → `chat-transcript-topsheet.md`
+   - Example: `chat-transcript.txt` → `chat-topsheet.md`
 
 2. **Rename the source file** (using your recommended title):
    - Original: `chat-transcript.txt`

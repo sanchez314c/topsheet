@@ -3,7 +3,7 @@
 **TopSheet** — Chat Intelligence Platform
 Version: 1.0.0
 Author: J. Michaels
-Updated: 2026-03
+Updated: 2026-04-17
 
 ---
 
@@ -129,16 +129,17 @@ TopSheet provides a desktop app that:
 ## Technical X-Ray (Pipeline Step 1)
 
 ### File Inventory
-| Category | Count | Files |
-|----------|-------|-------|
-| Electron main | 1 | `electron/main.ts` |
-| Electron preload | 1 | `electron/preload.ts` |
-| IPC handlers | 3 | `claudeHandler.ts`, `fileHandler.ts`, `settingsHandler.ts` |
-| Provider layer | 3 | `llmService.ts`, `providerService.ts`, `types.ts` |
-| React renderer | 4 | `App.tsx`, `main.tsx`, `Settings.tsx`, `UploadZone.tsx` |
-| Styles | 1 | `globals.css` |
-| Config | 5 | `vite.config.ts`, `tailwind.config.js`, `tsconfig.json`, `tsconfig.node.json`, `postcss.config.js` |
-| Build scripts | 4 | `run-source-linux.sh`, `run-source-mac.sh`, `run-source-windows.bat`, `scripts/BUILD.sh` |
+| Category | Count | LOC | Files |
+|----------|-------|-----|-------|
+| Electron main | 1 | 145 | `electron/main.ts` |
+| Electron preload | 1 | 74 | `electron/preload.ts` |
+| IPC handlers | 3 | 562 | `claudeHandler.ts`, `fileHandler.ts`, `settingsHandler.ts` |
+| Provider layer | 3 | 823 | `llmService.ts`, `providerService.ts`, `types.ts` |
+| React renderer | 4 | 1614 | `App.tsx` (979), `main.tsx` (10), `global.d.ts` (104), `components/settings/Settings.tsx` (521) |
+| Styles | 1 | — | `globals.css` |
+| Tests (Vitest) | 6 | — | `App.test.ts`, `claudeHandler.test.ts`, `fileHandler.test.ts`, `settingsHandler.test.ts`, `llmService.test.ts`, `providerService.test.ts` |
+| Config | 4 | — | `vite.config.ts`, `tailwind.config.js`, `tsconfig.json`, `postcss.config.js` |
+| Build scripts | 3 | — | `run-source-linux.sh`, `run-source-mac.sh`, `scripts/BUILD.sh` |
 
 ### Architecture Summary
 - **Main process** (Node.js): Window management, IPC handlers, file I/O, LLM API calls
@@ -165,7 +166,8 @@ TopSheet provides a desktop app that:
 
 ### Current State Assessment
 - v1.0.0, core feature complete (upload, process, history, settings, export)
-- No test coverage (tests/.gitkeep only)
-- UploadZone component exists but is not actively used in App.tsx (upload via native dialog instead)
-- Some listed dependencies in CLAUDE.md not in package.json (zustand, framer-motion, recharts, react-flow-renderer, react-router-dom, better-sqlite3, electron-store, date-fns)
+- Test coverage: 85 tests across 6 suites (Vitest, node environment), ~80%+ function coverage on IPC/provider layer
+- UploadZone removed 2026-03-28 (upload uses native file dialog exclusively)
+- CLAUDE.md dependency list aligned with package.json (no phantom deps)
 - `analyze/` directory contains sample transcripts, not code
+- Pipeline audit history: 3 full runs (2026-03-28, 2026-04-10, 2026-04-17), zero outstanding HIGH/MEDIUM security findings

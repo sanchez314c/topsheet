@@ -6,7 +6,7 @@
 echo "🚀 Building TopSheet for macOS..."
 echo ""
 
-cd /Volumes/apfsRAID/Development/Testing/transcript-topsheet
+cd /Volumes/apfsRAID/Development/Testing/topsheet
 
 # Install dependencies
 echo "📦 Installing dependencies..."

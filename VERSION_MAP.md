@@ -10,6 +10,7 @@
 
 | Version | Date | Description |
 |---------|------|-------------|
+| 2.1.2 | 2026-04-17 | Repopipeline rerun 3: doc drift corrections, .env.example cleanup |
 | 2.1.1 | 2026-04-10 | Repopipeline rerun: 85 tests, git init, coverage thresholds |
 | 2.1.0 | 2026-03-28 | Full pipeline audit, security hardening, dead code removal |
 | 1.0.0 | 2026-02-13 | Electron 28 + React 18 + Vite 5, Claude API integration |
@@ -19,6 +20,7 @@
 
 | File | Date | Description |
 |------|------|-------------|
+| `archive/20260417_223630-before-pipeline-rerun.zip` | 2026-04-17 | Pre-pipeline-rerun-3 backup |
 | `archive/20260328_122008-before-pipeline.zip` | 2026-03-28 | Pre-pipeline backup |
 | `archive/20260314_161538.zip` | 2026-03-14 | Pre-compliance backup |
 | `archive/20260213_014907.zip` | 2026-02-13 | Post-build checkpoint |
@@ -30,4 +32,4 @@
 
 ---
 
-*Last Updated: 2026-03-28*
+*Last Updated: 2026-04-17*

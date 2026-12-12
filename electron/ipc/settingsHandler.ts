@@ -17,6 +17,10 @@ interface Settings {
   theme: 'dark' | 'light'
   fontSize: number
   customPromptAddition: string
+  zoomLevel: number
+  // Per-provider overrides (Universal API Provider Stack)
+  apiKeys: Record<string, string>
+  baseUrls: Record<string, string>
 }
 
 interface HistoryItem {
@@ -38,6 +42,18 @@ const SETTINGS_VALIDATORS: Record<keyof Settings, (v: unknown) => boolean> = {
   theme: (v) => v === 'dark' || v === 'light',
   fontSize: (v) => typeof v === 'number' && Number.isInteger(v as number) && (v as number) >= 8 && (v as number) <= 32,
   customPromptAddition: (v) => typeof v === 'string' && (v as string).length <= 4096,
+  zoomLevel: (v) => typeof v === 'number' && (v as number) >= -3 && (v as number) <= 5,
+  apiKeys: (v) => isStringRecord(v),
+  baseUrls: (v) => isStringRecord(v),
+}
+
+function isStringRecord(v: unknown): boolean {
+  if (typeof v !== 'object' || v === null || Array.isArray(v)) return false
+  for (const [k, val] of Object.entries(v)) {
+    if (!/^[a-zA-Z0-9_-]{1,64}$/.test(k)) return false
+    if (typeof val !== 'string' || val.length > 8192) return false
+  }
+  return true
 }
 
 function validateSettingsPartial(input: unknown): Partial<Settings> {
@@ -64,6 +80,9 @@ const DEFAULT_SETTINGS: Settings = {
   theme: 'dark',
   fontSize: 14,
   customPromptAddition: '',
+  zoomLevel: 0,
+  apiKeys: {},
+  baseUrls: {},
 }
 
 async function ensureSettingsDir() {
@@ -142,6 +161,35 @@ export function setupSettingsHandlers() {
       throw new Error(`Invalid value for setting: ${key}`)
     }
     await saveSettings({ [key]: value } as Partial<Settings>)
+  })
+
+  // Per-provider credential + base URL setters (merge-safe vs settings:update replace)
+  ipcMain.handle('providers:setKey', async (_event, providerId: unknown, key: unknown) => {
+    if (typeof providerId !== 'string' || !/^[a-zA-Z0-9_-]{1,64}$/.test(providerId)) return false
+    if (typeof key !== 'string' || key.length > 8192) return false
+    const current = await loadSettings()
+    const apiKeys = { ...current.apiKeys }
+    if (key.trim().length === 0) {
+      delete apiKeys[providerId]
+    } else {
+      apiKeys[providerId] = key
+    }
+    await saveSettings({ apiKeys })
+    return true
+  })
+
+  ipcMain.handle('providers:setBaseUrl', async (_event, providerId: unknown, baseUrl: unknown) => {
+    if (typeof providerId !== 'string' || !/^[a-zA-Z0-9_-]{1,64}$/.test(providerId)) return false
+    if (typeof baseUrl !== 'string' || baseUrl.length > 2048) return false
+    const current = await loadSettings()
+    const baseUrls = { ...current.baseUrls }
+    if (baseUrl.trim().length === 0) {
+      delete baseUrls[providerId]
+    } else {
+      baseUrls[providerId] = baseUrl
+    }
+    await saveSettings({ baseUrls })
+    return true
   })
 
   // Test provider connection — validate inputs before passing to callLLM
@@ -231,9 +279,10 @@ export function setupSettingsHandlers() {
     }
   })
 
-  ipcMain.handle('history:get', async (_event, id: string) => {
+  ipcMain.handle('history:get', async (_event, id: unknown) => {
     try {
-      const safeId = String(id).replace(/[^a-zA-Z0-9_-]/g, '')
+      if (typeof id !== 'string') return null
+      const safeId = id.replace(/[^a-zA-Z0-9_-]/g, '')
       if (!safeId) return null
       const filePath = path.join(HISTORY_DIR, `${safeId}.json`)
       const data = await fs.readFile(filePath, 'utf-8')
@@ -243,9 +292,10 @@ export function setupSettingsHandlers() {
     }
   })
 
-  ipcMain.handle('history:delete', async (_event, id: string) => {
+  ipcMain.handle('history:delete', async (_event, id: unknown) => {
     try {
-      const safeId = String(id).replace(/[^a-zA-Z0-9_-]/g, '')
+      if (typeof id !== 'string') return false
+      const safeId = id.replace(/[^a-zA-Z0-9_-]/g, '')
       if (!safeId) return false
       const filePath = path.join(HISTORY_DIR, `${safeId}.json`)
       await fs.unlink(filePath)

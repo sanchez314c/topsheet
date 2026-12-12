@@ -14,8 +14,8 @@ Thank you for your interest in contributing to TopSheet. This is a personal port
 
 ```bash
 # Clone the repository
-git clone https://github.com/sanchez314c/transcript-topsheet.git
-cd transcript-topsheet
+git clone https://github.com/sanchez314c/topsheet.git
+cd topsheet
 
 # Install dependencies
 npm install
@@ -51,7 +51,7 @@ npm run build:linux      # Linux (.AppImage)
 ## Project Structure
 
 ```
-transcript-topsheet/
+topsheet/
 ├── electron/              # Electron main process
 │   ├── main.ts           # App lifecycle
 │   ├── preload.ts        # IPC bridge

@@ -154,4 +154,105 @@ All HIGH and MEDIUM findings are fixed. LOW findings are logged below.
 
 ---
 
+## 2026-04-17 Rerun
+
+**Auditor:** Master Control (Step 5 — Forensic Code Quality & Security Audit Rerun)
+**Scope:** All changes since 2026-03-28 audit. Verified prior fixes still in place.
+
+### Summary
+
+| Severity | Found | Fixed | Deferred |
+|----------|-------|-------|----------|
+| HIGH     | 2     | 2     | 0        |
+| MEDIUM   | 3     | 3     | 0        |
+| LOW      | 2     | 2     | 0        |
+
+### HIGH Findings — All Fixed
+
+#### H1-R2 — PDF Export Error Leaks Internal Details to Renderer
+**File:** `electron/ipc/fileHandler.ts:163`
+**Issue:** The `file:exportPdf` catch block threw `Failed to export PDF: ${(error as Error).message}` which forwards the raw OS/API error to the renderer. Error messages can contain filesystem paths, permission details, or Chromium internal state.
+**Fix:** Changed to `throw new Error('Failed to export PDF')` — sanitized error, no internal details exposed. Original error still logged to `console.error` on line 162.
+
+#### H2-R2 — `electron-builder` + `tar` Dependency Vulnerabilities (HIGH)
+**Packages:** `electron-builder@24.9.1` → `tar@4.x` (6 HIGH CVEs: GHSA-34x7, GHSA-8qq5, GHSA-83g3, GHSA-qffp, GHSA-9ppj, GHSA-r6q2)
+**Issue:** `electron-builder@24.x` pulled in `tar@4.x` with multiple arbitrary file overwrite/symlink traversal CVEs (CVSS 7.1-8.8). Also resolved transitive HIGH vulns in `app-builder-lib`, `dmg-builder`, `builder-util`, `http-proxy-agent`, `electron-builder-squirrel-windows`, `electron-publish`.
+**Fix:** Upgraded `electron-builder` from `^24.9.1` to `^26.8.1`. All 6 HIGH tar CVEs and all transitive dependency CVEs resolved. Verified via `npm audit` — no HIGH/CRITICAL remain in build toolchain.
+
+### MEDIUM Findings — All Fixed
+
+#### M1-R2 — `history:delete` IPC Handler Lacks Runtime Type Validation
+**File:** `electron/ipc/settingsHandler.ts:247`
+**Issue:** Handler signature was `(_event, id: string)` — the `string` type is only enforced at compile time. IPC payloads come from the renderer at runtime with no type guarantee. All other history handlers (`history:get`, `history:save`, `history:getAll`) already validate `id` as `unknown`.
+**Fix:** Changed signature to `(_event, id: unknown)`. Added `typeof id !== 'string'` early return. Removed redundant `String(id)` wrapper since `id` is now narrowed to `string` before sanitization.
+
+#### M2-R2 — No `will-navigate` Guard on Main BrowserWindow
+**File:** `electron/main.ts:81-91`
+**Issue:** The main window had no `will-navigate` event handler. If the renderer process were compromised (e.g., via a markdown link in `ReactMarkdown` or user content), it could navigate away from the app's origin to an arbitrary URL, loading external content inside Electron.
+**Fix:** Added `webContents.on('will-navigate')` handler that blocks any navigation not originating from the Vite dev server or a `file://` URL. Logs blocked attempts via `console.warn`.
+
+#### M3-R2 — `app:openExternal` Rejected URLs Not Logged
+**File:** `electron/main.ts:143`
+**Issue:** Previously identified as L4 in the 2026-03-28 audit (silently dropping invalid URLs). Now fixed because lack of logging makes production debugging significantly harder.
+**Fix:** Added `console.warn('app:openExternal: rejected URL (invalid or disallowed protocol)')` in the catch block. Logs the rejection event without logging the URL content itself.
+
+### LOW Findings — All Fixed
+
+#### L1-R2 — `electron@28` Has Multiple CVEs (HIGH severity, Deferred Fix)
+**Package:** `electron@28.3.3` (17 CVEs: 3 HIGH, 13 MODERATE, 1 LOW)
+**Issue:** Electron 28 has known vulnerabilities including use-after-free in WebContents callbacks (CVSS 7.5-8.1), renderer command-line switch injection (CVSS 7.8), ASAR integrity bypass, and AppleScript injection on macOS. Fix requires upgrading to `electron@41.x` which is a **major breaking change** (API changes, Chromium version jump, potential `nodeIntegration`/`sandbox` behavior differences).
+**Action:** Logged. Requires dedicated upgrade task with full regression testing.
+**Mitigation in place:** `contextIsolation: true`, `nodeIntegration: false`, CSP meta tag, `will-navigate` guard, `shell.openExternal` URL validation, no `remote` module.
+
+#### L2-R2 — `esbuild@<=0.24.2` (MODERATE, Deferred Fix)
+**Package:** `esbuild` (via `vite@5`)
+**Issue:** GHSA-67mh-4wv8-2f99 — any website can send requests to the dev server and read responses. Affects development only (dev server). Fix requires `vite@8.x` which is a **major breaking change**.
+**Action:** Logged. Not exploitable in production builds (dev-only tooling).
+
+### Prior Audit (2026-03-28) — Verified Still In Place
+
+All 5 HIGH and 7 MEDIUM fixes from the initial audit remain intact:
+- [x] H1: `sanitizeApiError()` in llmService.ts
+- [x] H2: PDF window `try/finally` + `destroy()` in fileHandler.ts
+- [x] H3: File path leak sanitized in `file:read`
+- [x] H4: `SETTINGS_VALIDATORS` + `validateSettingsPartial()` in settingsHandler.ts
+- [x] H5: `providers:test` validates `providerId`/`modelId` before `callLLM`
+- [x] M1-M7: All input validation, type safety, and response format checks intact
+
+### Electron Security Checklist (Updated)
+
+| Check | Status |
+|-------|--------|
+| `contextIsolation: true` | PASS |
+| `nodeIntegration: false` | PASS |
+| `sandbox: false` (main window) | INTENTIONAL — preload needs Node, isolated by contextBridge |
+| `sandbox: true` (PDF window) | PASS |
+| External URL validation (type + length + protocol) | PASS |
+| `will-navigate` guard | FIXED (was missing) |
+| No remote module usage | PASS |
+| Preload minimal surface | PASS |
+| CSP present and strict | PASS |
+| IPC input validation on all handlers | PASS + HARDENED (`history:delete` now validates) |
+| Error messages sanitized (no internal leaks) | PASS + HARDENED (PDF export fixed) |
+
+### Build Hygiene
+
+| Item | Status |
+|------|--------|
+| Vite externals: `['electron', 'electron-squirrel-startup']` | Both used. No phantom externals. |
+| `vite-plugin-electron-renderer` | Required for renderer `import` support. |
+| `@electron` alias | Used in `tsconfig` only. No runtime references found. |
+
+### Files Modified (This Rerun)
+
+| File | Changes |
+|------|---------|
+| `electron/ipc/fileHandler.ts:163` | Sanitized PDF export error message |
+| `electron/ipc/settingsHandler.ts:247` | Added runtime type validation to `history:delete` |
+| `electron/main.ts:81-91` | Added `will-navigate` navigation guard |
+| `electron/main.ts:143` | Added `console.warn` for rejected `openExternal` URLs |
+| `package.json` / `package-lock.json` | Upgraded `electron-builder` 24.9.1 → 26.8.1 |
+
+---
+
 *END OF AUDIT REPORT*

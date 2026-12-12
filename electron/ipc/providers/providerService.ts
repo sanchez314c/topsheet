@@ -1,9 +1,137 @@
+import fs from 'fs'
+import os from 'os'
+import path from 'path'
 import { AIProvider, AIModel, SUPPORTED_PROVIDERS, FALLBACK_MODELS } from './types'
 
-// Raw API response shape interfaces (subset of fields we actually use)
+// ── Credential resolution ────────────────────────────────────────────────────
+// Order: in-app settings override > env var > empty
+// Settings overrides live in ~/.config/topsheet/settings.json under `apiKeys` + `baseUrls`.
+
+const SETTINGS_FILE = path.join(os.homedir(), '.config', 'topsheet', 'settings.json')
+
+interface SettingsOverrides {
+  apiKeys?: Record<string, string>
+  baseUrls?: Record<string, string>
+}
+
+function readOverrides(): SettingsOverrides {
+  try {
+    const raw = fs.readFileSync(SETTINGS_FILE, 'utf-8')
+    const parsed = JSON.parse(raw) as SettingsOverrides
+    return {
+      apiKeys: parsed.apiKeys ?? {},
+      baseUrls: parsed.baseUrls ?? {},
+    }
+  } catch {
+    return { apiKeys: {}, baseUrls: {} }
+  }
+}
+
+export function resolveApiKey(providerId: string): string | null {
+  return resolveApiKeyWithSource(providerId).key
+}
+
+export type KeySource = 'override' | 'env' | 'oauth-file' | 'none'
+
+export function resolveApiKeyWithSource(providerId: string): { key: string | null; source: KeySource } {
+  const { apiKeys } = readOverrides()
+  const override = apiKeys?.[providerId]
+  if (override && override.trim().length > 0) return { key: override.trim(), source: 'override' }
+
+  const provider = SUPPORTED_PROVIDERS.find(p => p.id === providerId)
+  if (!provider) return { key: null, source: 'none' }
+
+  if (providerId === 'claude-max') {
+    const envTok = process.env.CLAUDE_CODE_OAUTH_TOKEN
+    if (envTok && envTok.trim().length > 0) return { key: envTok.trim(), source: 'env' }
+    const fileTok = resolveClaudeMaxOAuthFromFile()
+    if (fileTok) return { key: fileTok, source: 'oauth-file' }
+    return { key: null, source: 'none' }
+  }
+
+  const envVal = process.env[provider.envKey]
+  if (envVal && envVal.trim().length > 0) return { key: envVal.trim(), source: 'env' }
+
+  // Ollama is local — no token required
+  if (provider.authType === 'none') return { key: 'local', source: 'none' }
+  return { key: null, source: 'none' }
+}
+
+export function maskKey(key: string | null): string {
+  if (!key || key.length === 0) return ''
+  if (key.length <= 8) return '••••••••'
+  const head = key.slice(0, 4)
+  const tail = key.slice(-4)
+  return `${head}${'•'.repeat(Math.max(8, key.length - 8))}${tail}`
+}
+
+let cachedClaudeMaxToken: { token: string; expiresAt: number } | null = null
+function resolveClaudeMaxOAuthFromFile(): string | null {
+  if (cachedClaudeMaxToken && Date.now() < cachedClaudeMaxToken.expiresAt) {
+    return cachedClaudeMaxToken.token
+  }
+  try {
+    const credsPath = path.join(os.homedir(), '.claude', '.credentials.json')
+    const creds = JSON.parse(fs.readFileSync(credsPath, 'utf-8')) as {
+      claudeAiOauth?: { accessToken?: string; expiresAt?: number }
+    }
+    const token = creds.claudeAiOauth?.accessToken
+    const expiresAt = creds.claudeAiOauth?.expiresAt ?? Date.now() + 3600_000
+    if (token) {
+      cachedClaudeMaxToken = { token, expiresAt }
+      return token
+    }
+  } catch { /* file not found or malformed */ }
+  return null
+}
+
+export function resolveBaseUrl(providerId: string): string | null {
+  const provider = SUPPORTED_PROVIDERS.find(p => p.id === providerId)
+  if (!provider) return null
+
+  const { baseUrls } = readOverrides()
+  const override = baseUrls?.[providerId]
+  if (override && override.trim().length > 0) return override.trim().replace(/\/$/, '')
+
+  if (provider.baseUrlEnvKey) {
+    const envVal = process.env[provider.baseUrlEnvKey]
+    if (envVal && envVal.trim().length > 0) return envVal.trim().replace(/\/$/, '')
+  }
+
+  return provider.defaultBaseUrl.replace(/\/$/, '')
+}
+
+// ── Auth header construction ─────────────────────────────────────────────────
+export function buildAuthHeaders(providerId: string, key: string | null): Record<string, string> {
+  const provider = SUPPORTED_PROVIDERS.find(p => p.id === providerId)
+  if (!provider || !key) return {}
+
+  switch (provider.authType) {
+    case 'bearer':
+      return { Authorization: `Bearer ${key}` }
+    case 'x-api-key':
+      return {
+        'x-api-key': key,
+        'anthropic-version': '2023-06-01',
+      }
+    case 'oauth-bearer':
+      return {
+        Authorization: `Bearer ${key}`,
+        'anthropic-version': '2023-06-01',
+        'anthropic-beta': 'oauth-2025-04-20',
+      }
+    case 'none':
+      return {}
+    default:
+      return {}
+  }
+}
+
+// ── Model fetching ───────────────────────────────────────────────────────────
 interface RawModelEntry {
   id?: string
   name?: string
+  modelId?: string
   displayName?: string
   context_window?: number
   context_length?: number
@@ -11,237 +139,112 @@ interface RawModelEntry {
   inputTokenLimit?: number
   outputTokenLimit?: number
   description?: string
-  supportedGenerationMethods?: string[]
   active?: boolean
 }
 
-// Fetch models from each provider's API
-async function fetchZaiModels(apiKey: string, baseUrl?: string): Promise<AIModel[]> {
-  try {
-    const url = baseUrl ? `${baseUrl}/models` : 'https://api.z.ai/api/coding/paas/v4/models'
-    const response = await fetch(url, {
-      headers: { 'Authorization': `Bearer ${apiKey}` }
-    })
+async function fetchModelsGeneric(providerId: string): Promise<AIModel[]> {
+  const provider = SUPPORTED_PROVIDERS.find(p => p.id === providerId)
+  if (!provider) return []
 
-    if (!response.ok) throw new Error(`HTTP ${response.status}`)
+  const key = resolveApiKey(providerId)
+  const baseUrl = resolveBaseUrl(providerId)
+  if (!baseUrl) return FALLBACK_MODELS[providerId] ?? []
 
-    const data = await response.json() as { data?: RawModelEntry[] }
-    const models = (data.data ?? [])
-      .filter((m) => typeof m.id === 'string' && m.id.length > 0)
-      .map((m) => ({
-        id: m.id as string,
-        name: (m.id as string).toUpperCase().replace(/-/g, ' ').replace('GLM ', 'GLM '),
-        contextWindow: 128000,
-        maxOutput: 16000,
-      }))
-
-    return models.length > 0 ? models : FALLBACK_MODELS.zai
-  } catch (error) {
-    console.error('Error fetching Z.ai models:', error)
-    return FALLBACK_MODELS.zai
+  // Anthropic (API) requires x-api-key; OpenRouter models is public
+  if (!key && provider.authType !== 'none' && providerId !== 'openrouter') {
+    return FALLBACK_MODELS[providerId] ?? []
   }
-}
 
-// Anthropic does not provide a public models list endpoint — use curated fallback list
-function fetchAnthropicModels(_apiKey: string): Promise<AIModel[]> {
-  return Promise.resolve(FALLBACK_MODELS.anthropic)
-}
-
-async function fetchOpenAIModels(apiKey: string, baseUrl?: string): Promise<AIModel[]> {
   try {
-    const url = baseUrl ? `${baseUrl}/models` : 'https://api.openai.com/v1/models'
-    const response = await fetch(url, {
-      headers: { 'Authorization': `Bearer ${apiKey}` }
-    })
-    
+    const url = `${baseUrl}${provider.modelsPath}`
+    const headers: Record<string, string> = { Accept: 'application/json' }
+    if (key) Object.assign(headers, buildAuthHeaders(providerId, key))
+
+    const response = await fetch(url, { headers })
     if (!response.ok) throw new Error(`HTTP ${response.status}`)
-    
+
+    // Ollama /api/tags returns { models: [{ name, ... }] }
+    if (providerId === 'ollama') {
+      const data = await response.json() as { models?: Array<{ name?: string; size?: number }> }
+      const models = (data.models ?? [])
+        .filter(m => typeof m.name === 'string')
+        .map(m => ({ id: m.name as string, name: m.name as string }))
+        .sort((a, b) => a.id.localeCompare(b.id))
+      return models.length > 0 ? models : FALLBACK_MODELS.ollama
+    }
+
+    // HuggingFace returns array at root
+    if (providerId === 'huggingface') {
+      const data = await response.json() as RawModelEntry[]
+      const list = Array.isArray(data) ? data : []
+      const models = list
+        .filter(m => typeof m.modelId === 'string' || typeof m.id === 'string')
+        .slice(0, 100)
+        .map(m => {
+          const id = (m.modelId ?? m.id) as string
+          return { id, name: id }
+        })
+        .sort((a, b) => a.id.localeCompare(b.id))
+      return models.length > 0 ? models : FALLBACK_MODELS.huggingface
+    }
+
+    // Anthropic API + Claude Max: may 404 if endpoint not available — fall back
+    if (providerId === 'anthropic-api' || providerId === 'claude-max') {
+      const data = await response.json() as { data?: RawModelEntry[] }
+      const list = data.data ?? []
+      const models = list
+        .filter(m => typeof m.id === 'string')
+        .map(m => ({
+          id: m.id as string,
+          name: (m.displayName ?? m.id) as string,
+          contextWindow: m.context_window ?? 200000,
+        }))
+        .sort((a, b) => a.id.localeCompare(b.id))
+      return models.length > 0 ? models : (FALLBACK_MODELS[providerId] ?? [])
+    }
+
+    // Standard OpenAI-compatible: { data: [{ id, ... }] }
     const data = await response.json() as { data?: RawModelEntry[] }
-    const models = (data.data ?? [])
-      .filter((m) => typeof m.id === 'string' && (m.id.includes('gpt') || m.id.includes('o1')))
-      .map((m) => ({
+    const list = data.data ?? []
+    const models = list
+      .filter(m => typeof m.id === 'string' && m.active !== false)
+      .map(m => ({
         id: m.id as string,
-        name: m.id as string,
-        contextWindow: m.context_window,
+        name: (m.displayName ?? m.id) as string,
+        contextWindow: m.context_window ?? m.context_length ?? m.max_context_length,
       }))
-      .sort((a: AIModel, b: AIModel) => a.name.localeCompare(b.name))
+      .sort((a, b) => a.id.localeCompare(b.id))
 
-    return models.length > 0 ? models : FALLBACK_MODELS.openai
+    return models.length > 0 ? models : (FALLBACK_MODELS[providerId] ?? [])
   } catch (error) {
-    console.error('Error fetching OpenAI models:', error)
-    return FALLBACK_MODELS.openai
-  }
-}
-
-async function fetchGoogleModels(apiKey: string): Promise<AIModel[]> {
-  try {
-    const response = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models?key=${apiKey}`
-    )
-    
-    if (!response.ok) throw new Error(`HTTP ${response.status}`)
-    
-    const data = await response.json() as { models?: RawModelEntry[] }
-    const models = (data.models ?? [])
-      .filter((m) => typeof m.name === 'string' && m.name.includes('gemini') && m.supportedGenerationMethods?.includes('generateContent'))
-      .map((m) => ({
-        id: (m.name as string).replace('models/', ''),
-        name: m.displayName ?? (m.name as string).replace('models/', ''),
-        contextWindow: m.inputTokenLimit,
-        maxOutput: m.outputTokenLimit,
-        description: m.description,
-      }))
-
-    return models.length > 0 ? models : FALLBACK_MODELS.google
-  } catch (error) {
-    console.error('Error fetching Google models:', error)
-    return FALLBACK_MODELS.google
-  }
-}
-
-async function fetchGroqModels(apiKey: string): Promise<AIModel[]> {
-  try {
-    const response = await fetch('https://api.groq.com/openai/v1/models', {
-      headers: { 'Authorization': `Bearer ${apiKey}` }
-    })
-    
-    if (!response.ok) throw new Error(`HTTP ${response.status}`)
-    
-    const data = await response.json() as { data?: RawModelEntry[] }
-    const models = (data.data ?? [])
-      .filter((m) => typeof m.id === 'string' && m.active !== false)
-      .map((m) => ({
-        id: m.id as string,
-        name: m.id as string,
-        contextWindow: m.context_window,
-      }))
-
-    return models.length > 0 ? models : FALLBACK_MODELS.groq
-  } catch (error) {
-    console.error('Error fetching Groq models:', error)
-    return FALLBACK_MODELS.groq
-  }
-}
-
-async function fetchMistralModels(apiKey: string): Promise<AIModel[]> {
-  try {
-    const response = await fetch('https://api.mistral.ai/v1/models', {
-      headers: { 'Authorization': `Bearer ${apiKey}` }
-    })
-    
-    if (!response.ok) throw new Error(`HTTP ${response.status}`)
-    
-    const data = await response.json() as { data?: RawModelEntry[] }
-    const models = (data.data ?? [])
-      .filter((m) => typeof m.id === 'string')
-      .map((m) => ({
-        id: m.id as string,
-        name: m.id as string,
-        contextWindow: m.max_context_length,
-      }))
-
-    return models.length > 0 ? models : FALLBACK_MODELS.mistral
-  } catch (error) {
-    console.error('Error fetching Mistral models:', error)
-    return FALLBACK_MODELS.mistral
-  }
-}
-
-async function fetchXAIModels(apiKey: string): Promise<AIModel[]> {
-  try {
-    const response = await fetch('https://api.x.ai/v1/models', {
-      headers: { 'Authorization': `Bearer ${apiKey}` }
-    })
-    
-    if (!response.ok) throw new Error(`HTTP ${response.status}`)
-    
-    const data = await response.json() as { data?: RawModelEntry[] }
-    const models = (data.data ?? [])
-      .filter((m) => typeof m.id === 'string')
-      .map((m) => ({
-        id: m.id as string,
-        name: m.id as string,
-        contextWindow: m.context_length,
-      }))
-
-    return models.length > 0 ? models : FALLBACK_MODELS.xai
-  } catch (error) {
-    console.error('Error fetching xAI models:', error)
-    return FALLBACK_MODELS.xai
-  }
-}
-
-async function fetchDeepSeekModels(apiKey: string): Promise<AIModel[]> {
-  try {
-    const response = await fetch('https://api.deepseek.com/models', {
-      headers: { 'Authorization': `Bearer ${apiKey}` }
-    })
-    
-    if (!response.ok) throw new Error(`HTTP ${response.status}`)
-    
-    const data = await response.json() as { data?: RawModelEntry[] }
-    const models = (data.data ?? [])
-      .filter((m) => typeof m.id === 'string')
-      .map((m) => ({
-        id: m.id as string,
-        name: m.id as string,
-      }))
-
-    return models.length > 0 ? models : FALLBACK_MODELS.deepseek
-  } catch (error) {
-    console.error('Error fetching DeepSeek models:', error)
-    return FALLBACK_MODELS.deepseek
+    console.error(`Error fetching ${providerId} models:`, (error as Error).message)
+    return FALLBACK_MODELS[providerId] ?? []
   }
 }
 
 export async function getAvailableProviders(): Promise<AIProvider[]> {
   const providers: AIProvider[] = []
-  
+
   for (const provider of SUPPORTED_PROVIDERS) {
-    const apiKey = process.env[provider.envKey]
-    const baseUrl = provider.baseUrlEnvKey ? process.env[provider.baseUrlEnvKey] : undefined
-    const available = !!apiKey
-    
+    const { key, source } = resolveApiKeyWithSource(provider.id)
+    const available = provider.authType === 'none' ? true : !!key
+    const resolvedBaseUrl = resolveBaseUrl(provider.id) ?? provider.defaultBaseUrl
+
     let models: AIModel[] = []
-    
     if (available) {
-      switch (provider.id) {
-        case 'zai':
-          models = await fetchZaiModels(apiKey!, baseUrl)
-          break
-        case 'anthropic':
-          models = await fetchAnthropicModels(apiKey!)
-          break
-        case 'openai':
-          models = await fetchOpenAIModels(apiKey!, baseUrl)
-          break
-        case 'google':
-          models = await fetchGoogleModels(apiKey!)
-          break
-        case 'groq':
-          models = await fetchGroqModels(apiKey!)
-          break
-        case 'mistral':
-          models = await fetchMistralModels(apiKey!)
-          break
-        case 'xai':
-          models = await fetchXAIModels(apiKey!)
-          break
-        case 'deepseek':
-          models = await fetchDeepSeekModels(apiKey!)
-          break
-        default:
-          models = FALLBACK_MODELS[provider.id] || []
-      }
+      models = await fetchModelsGeneric(provider.id)
     }
-    
+
     providers.push({
       ...provider,
       available,
       models,
+      keySource: source,
+      maskedKey: maskKey(key),
+      resolvedBaseUrl,
     })
   }
-  
+
   return providers
 }
 
@@ -249,30 +252,9 @@ export async function refreshProviderModels(providerId: unknown): Promise<AIMode
   if (typeof providerId !== 'string' || !/^[a-zA-Z0-9_-]{1,64}$/.test(providerId)) return []
   const provider = SUPPORTED_PROVIDERS.find(p => p.id === providerId)
   if (!provider) return []
-  
-  const apiKey = process.env[provider.envKey]
-  if (!apiKey) return []
-  
-  const baseUrl = provider.baseUrlEnvKey ? process.env[provider.baseUrlEnvKey] : undefined
-  
-  switch (providerId) {
-    case 'zai':
-      return fetchZaiModels(apiKey, baseUrl)
-    case 'anthropic':
-      return fetchAnthropicModels(apiKey)
-    case 'openai':
-      return fetchOpenAIModels(apiKey, baseUrl)
-    case 'google':
-      return fetchGoogleModels(apiKey)
-    case 'groq':
-      return fetchGroqModels(apiKey)
-    case 'mistral':
-      return fetchMistralModels(apiKey)
-    case 'xai':
-      return fetchXAIModels(apiKey)
-    case 'deepseek':
-      return fetchDeepSeekModels(apiKey)
-    default:
-      return FALLBACK_MODELS[providerId] || []
-  }
+
+  const key = resolveApiKey(providerId)
+  if (!key && provider.authType !== 'none') return []
+
+  return fetchModelsGeneric(providerId)
 }

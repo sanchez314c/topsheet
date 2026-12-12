@@ -2,9 +2,51 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 
 const originalEnv = process.env
 
+// Universal Provider Stack — 17 providers alphabetical
+const EXPECTED_IDS = [
+  'anthropic-api',
+  'claude-max',
+  'deepseek',
+  'groq',
+  'huggingface',
+  'meta',
+  'mistral',
+  'moonshot',
+  'nvidia',
+  'ollama',
+  'openai',
+  'openrouter',
+  'perplexity',
+  'pi-ai',
+  'together',
+  'xai',
+  'zai',
+]
+
+const ALL_ENV_KEYS = [
+  'ANTHROPIC_API_KEY',
+  'CLAUDE_CODE_OAUTH_TOKEN',
+  'DEEPSEEK_API_KEY',
+  'GROQ_API_KEY',
+  'HUGGINGFACE_API_KEY',
+  'META_AI_API_KEY',
+  'MISTRAL_API_KEY',
+  'MOONSHOT_API_KEY',
+  'NVIDIA_API_KEY',
+  'OLLAMA_API_TOKEN',
+  'OPENAI_API_KEY',
+  'OPENROUTER_API_KEY',
+  'PERPLEXITY_API_KEY',
+  'PI_AI_API_KEY',
+  'TOGETHER_AI_API_KEY',
+  'XAI_API_KEY',
+  'ZAI_API_KEY',
+]
+
 describe('providerService', () => {
   beforeEach(() => {
     process.env = { ...originalEnv }
+    for (const k of ALL_ENV_KEYS) delete process.env[k]
     vi.resetModules()
   })
 
@@ -14,43 +56,37 @@ describe('providerService', () => {
   })
 
   describe('getAvailableProviders', () => {
-    it('returns providers with available=false when no API keys set', async () => {
-      // Clear all API keys
-      delete process.env.ZAI_API_KEY
-      delete process.env.ANTHROPIC_API_KEY
-      delete process.env.OPENAI_API_KEY
-      delete process.env.GEMINI_API_KEY
-      delete process.env.GROQ_API_KEY
-      delete process.env.MISTRAL_API_KEY
-      delete process.env.XAI_API_KEY
-      delete process.env.DEEPSEEK_API_KEY
+    it('returns 17 providers; Ollama is always available (local, no key required)', async () => {
+      vi.spyOn(globalThis, 'fetch').mockResolvedValue({
+        ok: true,
+        json: () => Promise.resolve({ models: [] }),
+      } as unknown as Response)
 
       const { getAvailableProviders } = await import('../electron/ipc/providers/providerService')
       const providers = await getAvailableProviders()
 
-      expect(providers).toHaveLength(8)
+      expect(providers).toHaveLength(17)
+      const ollama = providers.find(p => p.id === 'ollama')
+      expect(ollama?.available).toBe(true)
+
+      // Non-local providers without env keys should be unavailable,
+      // EXCEPT claude-max which may auto-detect from ~/.claude/.credentials.json.
       for (const p of providers) {
+        if (p.id === 'ollama' || p.id === 'claude-max') continue
         expect(p.available).toBe(false)
         expect(p.models).toEqual([])
       }
     })
 
-    it('marks provider as available when API key is present', async () => {
+    it('marks provider as available when API key env var is present', async () => {
       process.env.ZAI_API_KEY = 'test-key'
-      delete process.env.ANTHROPIC_API_KEY
-      delete process.env.OPENAI_API_KEY
-      delete process.env.GEMINI_API_KEY
-      delete process.env.GROQ_API_KEY
-      delete process.env.MISTRAL_API_KEY
-      delete process.env.XAI_API_KEY
-      delete process.env.DEEPSEEK_API_KEY
 
       const { getAvailableProviders } = await import('../electron/ipc/providers/providerService')
       const providers = await getAvailableProviders()
 
-      const zaiProvider = providers.find(p => p.id === 'zai')
-      expect(zaiProvider?.available).toBe(true)
-      expect(zaiProvider?.models.length).toBeGreaterThan(0)
+      const zai = providers.find(p => p.id === 'zai')
+      expect(zai?.available).toBe(true)
+      expect(zai?.models.length).toBeGreaterThan(0)
     })
 
     it('uses fallback models when API fetch fails', async () => {
@@ -60,53 +96,32 @@ describe('providerService', () => {
       const { getAvailableProviders } = await import('../electron/ipc/providers/providerService')
       const providers = await getAvailableProviders()
 
-      const zaiProvider = providers.find(p => p.id === 'zai')
-      expect(zaiProvider?.available).toBe(true)
-      // Should fall back to hardcoded models
-      expect(zaiProvider?.models.length).toBeGreaterThan(0)
+      const zai = providers.find(p => p.id === 'zai')
+      expect(zai?.available).toBe(true)
+      expect(zai?.models.length).toBeGreaterThan(0)
     })
 
-    it('fetches and processes OpenAI models', async () => {
+    it('fetches and processes OpenAI models from /v1/models', async () => {
       process.env.OPENAI_API_KEY = 'test-key'
       vi.spyOn(globalThis, 'fetch').mockResolvedValue({
         ok: true,
         json: () => Promise.resolve({
           data: [
-            { id: 'gpt-4o', name: 'GPT-4o' },
-            { id: 'gpt-4o-mini', name: 'GPT-4o Mini' },
-            { id: 'dall-e-3', name: 'DALL-E 3' },  // Should be filtered out
+            { id: 'gpt-4o' },
+            { id: 'gpt-4o-mini' },
+            { id: 'dall-e-3' },
           ],
         }),
-      } as any)
+      } as unknown as Response)
 
       const { getAvailableProviders } = await import('../electron/ipc/providers/providerService')
       const providers = await getAvailableProviders()
 
-      const openaiProvider = providers.find(p => p.id === 'openai')
-      expect(openaiProvider?.available).toBe(true)
-      expect(openaiProvider?.models.length).toBe(2)
-      expect(openaiProvider?.models.every(m => m.id.includes('gpt'))).toBe(true)
-    })
-
-    it('fetches Google models with correct filtering', async () => {
-      process.env.GEMINI_API_KEY = 'test-key'
-      vi.spyOn(globalThis, 'fetch').mockResolvedValue({
-        ok: true,
-        json: () => Promise.resolve({
-          models: [
-            { name: 'models/gemini-2.0-flash', displayName: 'Gemini 2.0 Flash', supportedGenerationMethods: ['generateContent'] },
-            { name: 'models/gemini-1.5-pro', displayName: 'Gemini 1.5 Pro', supportedGenerationMethods: ['generateContent'] },
-            { name: 'models/text-bison', displayName: 'Text Bison', supportedGenerationMethods: ['generateContent'] },  // Not gemini
-            { name: 'models/gemini-embedding', displayName: 'Embedding', supportedGenerationMethods: ['embedContent'] },  // No generateContent
-          ],
-        }),
-      } as any)
-
-      const { getAvailableProviders } = await import('../electron/ipc/providers/providerService')
-      const providers = await getAvailableProviders()
-
-      const googleProvider = providers.find(p => p.id === 'google')
-      expect(googleProvider?.models.length).toBe(2)
+      const openai = providers.find(p => p.id === 'openai')
+      expect(openai?.available).toBe(true)
+      expect(openai?.models.length).toBe(3)
+      // Sorted alphabetically
+      expect(openai?.models.map(m => m.id)).toEqual(['dall-e-3', 'gpt-4o', 'gpt-4o-mini'])
     })
   })
 
@@ -119,7 +134,7 @@ describe('providerService', () => {
 
     it('returns empty for non-string providerId', async () => {
       const { refreshProviderModels } = await import('../electron/ipc/providers/providerService')
-      const result = await refreshProviderModels(123 as any)
+      const result = await refreshProviderModels(123 as unknown as string)
       expect(result).toEqual([])
     })
 
@@ -129,8 +144,7 @@ describe('providerService', () => {
       expect(result).toEqual([])
     })
 
-    it('returns empty when no API key set', async () => {
-      delete process.env.ZAI_API_KEY
+    it('returns empty when no API key set for non-local provider', async () => {
       const { refreshProviderModels } = await import('../electron/ipc/providers/providerService')
       const result = await refreshProviderModels('zai')
       expect(result).toEqual([])
@@ -138,28 +152,46 @@ describe('providerService', () => {
   })
 
   describe('SUPPORTED_PROVIDERS', () => {
-    it('exports all 8 expected providers', async () => {
+    it('exports all 17 expected providers in alphabetical order', async () => {
       const { SUPPORTED_PROVIDERS } = await import('../electron/ipc/providers/types')
-      expect(SUPPORTED_PROVIDERS).toHaveLength(8)
-      const ids = SUPPORTED_PROVIDERS.map(p => p.id).sort()
-      expect(ids).toEqual(['anthropic', 'deepseek', 'google', 'groq', 'mistral', 'openai', 'xai', 'zai'])
+      expect(SUPPORTED_PROVIDERS).toHaveLength(17)
+      const ids = SUPPORTED_PROVIDERS.map(p => p.id)
+      expect(ids).toEqual(EXPECTED_IDS)
     })
 
-    it('each provider has required fields', async () => {
+    it('each provider has required Universal Stack fields', async () => {
       const { SUPPORTED_PROVIDERS } = await import('../electron/ipc/providers/types')
       for (const provider of SUPPORTED_PROVIDERS) {
         expect(provider.id).toBeTruthy()
         expect(provider.name).toBeTruthy()
         expect(provider.envKey).toBeTruthy()
-        expect(typeof provider.id).toBe('string')
-        expect(typeof provider.name).toBe('string')
-        expect(typeof provider.envKey).toBe('string')
+        expect(provider.defaultBaseUrl).toMatch(/^https?:\/\//)
+        expect(provider.modelsPath).toMatch(/^\//)
+        expect(provider.chatPath).toMatch(/^\//)
+        expect(['bearer', 'x-api-key', 'oauth-bearer', 'none']).toContain(provider.authType)
+        expect(['api-key', 'subscription', 'local']).toContain(provider.providerType)
       }
+    })
+
+    it('Claude Max is subscription type with oauth-bearer auth', async () => {
+      const { SUPPORTED_PROVIDERS } = await import('../electron/ipc/providers/types')
+      const cm = SUPPORTED_PROVIDERS.find(p => p.id === 'claude-max')
+      expect(cm?.providerType).toBe('subscription')
+      expect(cm?.authType).toBe('oauth-bearer')
+      expect(cm?.chatPath).toContain('?beta=true')
+    })
+
+    it('Ollama is local type with none auth and ndjson stream format', async () => {
+      const { SUPPORTED_PROVIDERS } = await import('../electron/ipc/providers/types')
+      const ol = SUPPORTED_PROVIDERS.find(p => p.id === 'ollama')
+      expect(ol?.providerType).toBe('local')
+      expect(ol?.authType).toBe('none')
+      expect(ol?.streamFormat).toBe('ndjson')
     })
   })
 
   describe('FALLBACK_MODELS', () => {
-    it('has fallback models for all providers', async () => {
+    it('has fallback models for all 17 providers', async () => {
       const { FALLBACK_MODELS, SUPPORTED_PROVIDERS } = await import('../electron/ipc/providers/types')
       for (const provider of SUPPORTED_PROVIDERS) {
         expect(FALLBACK_MODELS[provider.id]).toBeDefined()
@@ -175,6 +207,24 @@ describe('providerService', () => {
           expect(model.name).toBeTruthy()
         }
       }
+    })
+  })
+
+  describe('resolveApiKey', () => {
+    it('returns env var when no override present', async () => {
+      process.env.ZAI_API_KEY = 'from-env'
+      const { resolveApiKey } = await import('../electron/ipc/providers/providerService')
+      expect(resolveApiKey('zai')).toBe('from-env')
+    })
+
+    it('returns null for non-local provider without key or env', async () => {
+      const { resolveApiKey } = await import('../electron/ipc/providers/providerService')
+      expect(resolveApiKey('openai')).toBeNull()
+    })
+
+    it('returns sentinel "local" for Ollama without any key', async () => {
+      const { resolveApiKey } = await import('../electron/ipc/providers/providerService')
+      expect(resolveApiKey('ollama')).toBe('local')
     })
   })
 })

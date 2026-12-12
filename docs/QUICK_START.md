@@ -16,8 +16,8 @@ Clone to running in 6 steps.
 
 **1. Clone the repo**
 ```bash
-git clone https://github.com/sanchez314c/transcript-topsheet.git
-cd transcript-topsheet
+git clone https://github.com/sanchez314c/topsheet.git
+cd topsheet
 ```
 
 **2. Install dependencies**

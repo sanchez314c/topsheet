@@ -1,4 +1,5 @@
 import { contextBridge, ipcRenderer } from 'electron'
+import { windowChromeFromArgv } from '../src/shared/windowChrome'
 
 type PartialSettings = {
   providerId?: string
@@ -8,6 +9,9 @@ type PartialSettings = {
   theme?: 'dark' | 'light'
   fontSize?: number
   customPromptAddition?: string
+  zoomLevel?: number
+  apiKeys?: Record<string, string>
+  baseUrls?: Record<string, string>
 }
 
 type HistoryPayload = {
@@ -23,10 +27,20 @@ type HistoryPayload = {
 // Expose protected methods that allow the renderer process to use
 // the ipcRenderer without exposing the entire object
 contextBridge.exposeInMainWorld('electronAPI', {
+  // Window chrome: detected in main (the preload is bundled by Vite, so process.env
+  // is not reliable here) and passed in via webPreferences.additionalArguments.
+  windowChrome: windowChromeFromArgv(process.argv) ?? 'app',
+  platform: process.platform,
+
   // Window controls
   minimizeWindow: () => ipcRenderer.invoke('minimize-window'),
   maximizeWindow: () => ipcRenderer.invoke('maximize-window'),
   closeWindow: () => ipcRenderer.invoke('close-window'),
+
+  // App-drawn resize (grab strips on the visible panel edge)
+  windowGetBounds: () => ipcRenderer.invoke('window:get-bounds'),
+  windowSetBounds: (bounds: { x: number; y: number; width: number; height: number }) =>
+    ipcRenderer.invoke('window:set-bounds', bounds),
 
   // App info
   getVersion: () => ipcRenderer.invoke('app:getVersion'),
@@ -44,10 +58,14 @@ contextBridge.exposeInMainWorld('electronAPI', {
 
   // Provider management
   getProviders: () => ipcRenderer.invoke('providers:getAll'),
-  refreshProviderModels: (providerId: string) => 
+  refreshProviderModels: (providerId: string) =>
     ipcRenderer.invoke('providers:refreshModels', providerId),
   testProvider: (providerId: string, modelId: string) =>
     ipcRenderer.invoke('providers:test', providerId, modelId),
+  setProviderKey: (providerId: string, key: string) =>
+    ipcRenderer.invoke('providers:setKey', providerId, key),
+  setProviderBaseUrl: (providerId: string, baseUrl: string) =>
+    ipcRenderer.invoke('providers:setBaseUrl', providerId, baseUrl),
 
   // Settings
   getSettings: () => ipcRenderer.invoke('settings:getAll'),
@@ -69,6 +87,15 @@ contextBridge.exposeInMainWorld('electronAPI', {
 
   // External links (protocol-validated in main process)
   openExternal: (url: string) => ipcRenderer.invoke('app:openExternal', url),
+
+  // ── AI Modal v2.0.0-lite ──────────────────────────────────────────
+  aiProbe: (providerId: string, modelId: string) =>
+    ipcRenderer.invoke('ai:probe', providerId, modelId),
+  aiDiagnostics: () => ipcRenderer.invoke('ai:diagnostics'),
+  aiRefreshModelCache: () => ipcRenderer.invoke('ai:refreshModelCache'),
+  aiRescanEnv: () => ipcRenderer.invoke('ai:rescanEnv'),
+  aiExportSettings: () => ipcRenderer.invoke('ai:exportSettings'),
+  aiImportSettings: () => ipcRenderer.invoke('ai:importSettings'),
 })
 
 // TypeScript declarations are defined in src/global.d.ts — no duplicate declaration needed here.

@@ -13,7 +13,7 @@
 ### Option 2: Automated Script
 1. Make script executable: `chmod +x ~/Desktop/scripts/digest_transcript.sh`
 2. Run: `./digest_transcript.sh /path/to/your/chat-transcript.txt`
-3. Output automatically saved as `chat-transcript-topsheet.md`
+3. Output automatically saved as `chat-topsheet.md`
 
 ---
 
