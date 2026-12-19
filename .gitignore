@@ -114,3 +114,6 @@ analyze/
 
 # Pre-edit backups (window-fix convention)
 *.backup.*
+!.env.example
+.venv/
+venv/
