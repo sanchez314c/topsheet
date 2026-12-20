@@ -1,5 +1,19 @@
 # Changelog
 
+## [Unreleased] - 2026-12-12 — Global zoom attach (web-contents-created)
+
+### Zoom hardening (electron/zoomShortcuts.ts, electron/main.ts)
+- `attachZoomShortcuts` on only the main window's webContents fails once content lives in BrowserViews/webviews: keys go to the focused surface and never reach the handler. New `registerZoomShortcuts` attaches via `app.on('web-contents-created')` for every `window`/`browserView`/`webview` contents, so zoom works on whatever surface has focus (the app uses no BrowserViews/webviews today — this future-proofs them)
+- main.ts registers once at module scope (before app ready) instead of per-window inside createWindow; zoom persistence and restore-before-show unchanged
+- tests/zoomShortcuts.test.ts extended: 3 new tests for registerZoomShortcuts (attaches to all three zoomable types and zooms+persists; ignores backgroundPage/serviceWorker/remote; each surface keeps its own zoom level) — suite 119/119
+
+## [Unreleased] - 2026-12-12 — Key-code zoom shortcuts
+
+### Zoom (electron/zoomShortcuts.ts, new)
+- Ctrl+= / Ctrl+- / Ctrl+0 zoom handling extracted from main.ts into `nextZoomLevel` + `attachZoomShortcuts`, ported from META Mover's ZoomShortcuts: key-code based (`-`/`_`/`Subtract` out, `=`/`+`/`Add` in) so Linux layouts that report Ctrl+- differently still zoom out; Cmd on macOS, Ctrl elsewhere
+- Zoom persistence to settings.json and restore-before-show behavior unchanged (bounds still -3…+5, step 0.5)
+- New: tests/zoomShortcuts.test.ts (8 tests; suite 116/116)
+
 ## [Unreleased] - 2026-12-12 — Window fix (compositor/app chrome) + Electron 45
 
 ### Window chrome (src/shared/windowChrome.ts, new)

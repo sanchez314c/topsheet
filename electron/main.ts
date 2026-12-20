@@ -13,12 +13,10 @@ import {
   usesAppDrawnResize,
 } from '../src/shared/windowChrome'
 import { sanitizeBounds } from '../src/shared/windowResize'
+import { registerZoomShortcuts, ZOOM_MIN, ZOOM_MAX } from './zoomShortcuts'
 
 // ── Zoom persistence (shared settings.json) ──
 const SETTINGS_FILE = path.join(process.env.HOME || '', '.config', 'topsheet', 'settings.json')
-const ZOOM_MIN = -3
-const ZOOM_MAX = 5
-const ZOOM_STEP = 0.5
 
 function readZoomLevel(): number {
   try {
@@ -92,6 +90,13 @@ try {
 
 let mainWindow: BrowserWindow | null = null
 
+// ── Zoom shortcuts: Ctrl+= / Ctrl++ (zoom in), Ctrl+- (out), Ctrl+0 (reset) ──
+// Key-code based (see electron/zoomShortcuts.ts) so Linux layouts that report
+// Ctrl+- differently still zoom out; zoom level persists to settings.json.
+// Attached via web-contents-created so every zoomable surface (window, and
+// any BrowserView/webview added later) zooms, whatever has focus.
+registerZoomShortcuts(app, process.platform, persistZoomLevel)
+
 const createWindow = () => {
   // Hide the default menu bar
   Menu.setApplicationMenu(null)
@@ -161,31 +166,6 @@ const createWindow = () => {
     if (!isDevServer && !isFile) {
       event.preventDefault()
       console.warn('Blocked navigation to:', url)
-    }
-  })
-
-  // ── Zoom shortcuts: Ctrl+= / Ctrl++ (zoom in), Ctrl+- (out), Ctrl+0 (reset) ──
-  // Uses before-input-event instead of globalShortcut so keys don't hijack other apps.
-  mainWindow.webContents.on('before-input-event', (event, input) => {
-    if (input.type !== 'keyDown') return
-    if (!(input.control || input.meta)) return
-    const wc = mainWindow?.webContents
-    if (!wc) return
-
-    if (input.key === '=' || input.key === '+') {
-      const next = Math.min(ZOOM_MAX, wc.getZoomLevel() + ZOOM_STEP)
-      wc.setZoomLevel(next)
-      persistZoomLevel(next)
-      event.preventDefault()
-    } else if (input.key === '-') {
-      const next = Math.max(ZOOM_MIN, wc.getZoomLevel() - ZOOM_STEP)
-      wc.setZoomLevel(next)
-      persistZoomLevel(next)
-      event.preventDefault()
-    } else if (input.key === '0') {
-      wc.setZoomLevel(0)
-      persistZoomLevel(0)
-      event.preventDefault()
     }
   })
 }
