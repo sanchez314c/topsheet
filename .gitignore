@@ -117,3 +117,6 @@ analyze/
 !.env.example
 .venv/
 venv/
+
+# Local archives, state, and secrets
+*.sqlite3-journal
